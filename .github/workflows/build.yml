@@ -146,7 +146,7 @@ jobs:
               #wheel circle { stroke: rgba(255,255,255,.7); }
               #wheel path { stroke: rgba(255,255,255,.55); }
               #wheel circle:nth-of-type(3), #wheel rect { fill: rgba(255,255,255,.8); }
-              .pedal, .pedal-gas, .pedal-brake { background: rgba(255,255,255,.35); border: 2px solid rgba(255,255,255,.75); }
+              .pedal { background: none; border: 0; padding: 0; }
               #rotate-overlay { display: none !important; }
             </style>
           </head>
@@ -436,8 +436,8 @@ jobs:
                     </svg>
                   </div>
                   <div class="flex items-end gap-3 pointer-events-auto">
-                    <button id="pedal-brake" class="pedal pedal-brake" aria-label="brake">⏬<small>R</small></button>
-                    <button id="pedal-gas" class="pedal pedal-gas" aria-label="gas">⏫<small>GAS</small></button>
+                    <button id="pedal-brake" class="pedal pedal-brake" aria-label="BRAKE"><svg viewBox="0 0 60 90" width="100%" height="100%"><rect x="3" y="3" width="54" height="84" rx="14" fill="rgba(255,255,255,.45)" stroke="#fff" stroke-width="3"/><rect x="10" y="14" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><rect x="10" y="28" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><rect x="10" y="42" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><rect x="10" y="56" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><text x="30" y="80" text-anchor="middle" font-size="11" font-weight="900" fill="#be123c">BRAKE</text></svg></button>
+                    <button id="pedal-gas" class="pedal pedal-gas" aria-label="GAS"><svg viewBox="0 0 60 120" width="100%" height="100%"><rect x="3" y="3" width="54" height="114" rx="14" fill="rgba(255,255,255,.45)" stroke="#fff" stroke-width="3"/><rect x="10" y="14" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><rect x="10" y="28" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><rect x="10" y="42" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><rect x="10" y="56" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><rect x="10" y="70" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><rect x="10" y="84" width="40" height="6" rx="3" fill="rgba(15,23,42,.45)"/><text x="30" y="110" text-anchor="middle" font-size="11" font-weight="900" fill="#047857">GAS</text></svg></button>
                   </div>
                 </div>
               </div>
@@ -1380,10 +1380,6 @@ jobs:
                   return set;
                 });
 
-                const map = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
-                const onKey = (v) => (e) => { if (map[e.code] && e.target.tagName !== 'INPUT') keys[map[e.code]] = v; };
-                window.addEventListener('keydown', onKey(true));
-                window.addEventListener('keyup', onKey(false));
                 window.addEventListener('blur', () => { pedals.forEach(set => set(false)); keys.left = keys.right = false; release(); });
               })();
 
@@ -2082,26 +2078,199 @@ jobs:
                 }
               }
 
-              // TEMPORARY boot code: the source file is cut off here. Delete this block when pasting the full ending.
-              function isAnyModalOpen() { return false; }
-              function renderHUD() {}
-              function showToast() {}
-              function updateGraphicsButtons() {}
-              function updateVanDamageVisuals() {}
-              function checkJobCompletion() {}
-              function handle3DClick() {}
-              function updateHover() {}
-              window.addEventListener('load', () => {
-                ['screen-loading', 'gps-banner', 'btn-pause', 'btn-open-phone', 'btn-open-shop', 'btn-cam-mode']
-                  .forEach(id => document.getElementById(id).style.display = 'none');
-                init3D();
-                enterCityGameplay(false);
-                window.addEventListener('resize', () => {
-                  camera.aspect = window.innerWidth / window.innerHeight;
-                  camera.updateProjectionMatrix();
-                  renderer.setSize(window.innerWidth, window.innerHeight);
+              // ==================== GAME FLOW / UI ====================
+              const $ = (id) => document.getElementById(id);
+              const T = () => I18N[state.lang];
+              const show = (id, v = true) => { $(id).classList.toggle('hidden', !v); $(id).classList.toggle('flex', v); };
+              const tap = (id, fn) => { $(id).onclick = () => { ensureAudio(); playSfx('click'); fn(); }; };
+              const MODALS = ['modal-age', 'modal-online', 'modal-phone', 'modal-shop', 'modal-pause'];
+              const job = () => state.activePhoneJobs[state.activeJobIndex];
+              function isAnyModalOpen() { return MODALS.some(m => !$(m).classList.contains('hidden')); }
+              function showToast(msg, color = 'sky') {
+                const d = document.createElement('div');
+                d.className = 'px-4 py-2 rounded-xl glass text-xs font-bold text-white border';
+                d.style.borderColor = color === 'red' ? '#f43f5e' : color === 'emerald' ? '#34d399' : '#38bdf8';
+                d.textContent = msg; $('toast-box').appendChild(d); setTimeout(() => d.remove(), 2600);
+              }
+              function updateVanDamageVisuals() { if (vanSmokeGroup) vanSmokeGroup.visible = state.vanDamage >= 30; }
+              function updateGraphicsButtons() {
+                document.querySelectorAll('.gfx-btn').forEach(b => b.style.background = b.dataset.gfx === state.gfx ? '#0284c7' : '');
+              }
+              function appendChatMessage(name, text, cls) {
+                const d = document.createElement('div'); d.className = cls; d.textContent = `${name}: ${text}`;
+                $('chat-messages').appendChild(d); d.scrollIntoView();
+              }
+              function applyLang() {
+                document.documentElement.lang = state.lang; document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+                document.querySelectorAll('[data-i18n]').forEach(e => { const v = T()[e.dataset.i18n]; if (typeof v === 'string') e.textContent = v; });
+                renderHUD();
+              }
+              function renderHUD() {
+                $('hud-money').textContent = '$' + state.money; $('hud-rep').textContent = state.rep;
+                $('van-hp-text').textContent = (100 - state.vanDamage) + '%';
+                $('btn-fix-van').classList.toggle('hidden', !state.vanDamage);
+                $('phone-badge').classList.toggle('hidden', !!job());
+                const j = job();
+                $('gps-status-text').textContent = j ? `${T().gpsDriveTo} ${j[state.lang].client} - ${j[state.lang].district}` : T().gpsOpenPhone;
+                if (!j) $('gps-dist-text').textContent = '';
+                if (state.mode !== 'repair' || !j) return;
+                $('job-title-hud').textContent = j[state.lang].title; $('job-reward-hud').textContent = '$' + j.reward;
+                $('faults-list').innerHTML = '';
+                ['cover', ...j.faults].forEach(p => {
+                  const b = document.createElement('button');
+                  b.className = 'text-start px-2 py-1 rounded-lg bg-slate-800';
+                  b.textContent = (p === 'cover' ? (state.coverOpen ? '🔓' : '🔒') : state.faultsStatus[p] ? '✅' : '❌') + ' ' + T().parts[p];
+                  b.onclick = () => usePart(p); $('faults-list').appendChild(b);
                 });
+                $('tools-dock').innerHTML = '';
+                TOOLS_DEF.filter(t => state.ownedTools.includes(t.id)).forEach(t => {
+                  const b = document.createElement('button');
+                  b.className = 'tool-btn px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap ' + (state.selectedTool === t.id ? 'bg-sky-600' : 'bg-slate-800');
+                  b.textContent = `${t.icon} ${T().tools[t.id].name}`;
+                  b.onclick = () => { state.selectedTool = t.id; playSfx('click'); renderHUD(); };
+                  $('tools-dock').appendChild(b);
+                });
+              }
+
+              const NEEDS = { cover: 'screwdriver', filter: 'brush', fan: 'wrench', pcb: 'multimeter', freon: 'freon', sensor: 'tablet' };
+              function usePart(p) {
+                const j = job(); if (!j || state.mode !== 'repair' || state.jobCompleted && p !== 'cover') return;
+                if (p !== 'cover' && (!j.faults.includes(p) || state.faultsStatus[p])) return;
+                if (state.selectedTool !== NEEDS[p]) return showToast(`${T().wrongTool} ${T().tools[NEEDS[p]].name}`, 'red');
+                if (p === 'cover') state.coverOpen = !state.coverOpen;
+                else {
+                  if (p !== 'freon' && !state.coverOpen) return showToast(T().needOpenCover, 'red');
+                  state.faultsStatus[p] = true; if (p === 'filter') dustOverlay.visible = false;
+                  broadcastP2P({ type: 'fix', part: p, name: myPlayerName });
+                }
+                toolSwing = 0.6; playSfx('fix'); renderHUD(); checkJobCompletion();
+              }
+              function checkJobCompletion() {
+                const j = job(); if (!j || state.mode !== 'repair' || !j.faults.every(f => state.faultsStatus[f])) return;
+                state.jobCompleted = true;
+                if (state.coverOpen) return showToast(T().needCloseCover);
+                state.mode = 'paid';
+                setTimeout(() => { show('repair-hud', false); bubble(j, j[state.lang].bubbleThanks, '✓ $' + j.reward, () => {
+                  state.money += j.reward; state.rep += j.rep; state.activeJobIndex = null; state.jobCompleted = false;
+                  generateFreshPhoneJobs(); playSfx('buy'); enterCityGameplay(true);
+                }); }, 1800);
+              }
+              function bubble(j, text, label, fn) {
+                show('screen-hud', false); $('customer-bubble-wrap').classList.remove('hidden');
+                $('bubble-customer-name').textContent = j[state.lang].client; $('bubble-mood').textContent = '';
+                $('bubble-message-text').textContent = text; $('btn-bubble-action').textContent = label;
+                tap('btn-bubble-action', () => { $('customer-bubble-wrap').classList.add('hidden'); $('screen-hud').classList.remove('hidden'); fn(); });
+              }
+              function enterDialogueMode() {
+                const j = job(); state.mode = 'dialogue'; vanState.speed = 0; beaconGroup.visible = false;
+                bubble(j, j[state.lang].bubbleProblem, '🔧', () => {
+                  state.mode = 'repair'; state.coverOpen = false; state.jobCompleted = false; dustOverlay.visible = true;
+                  state.faultsStatus = Object.fromEntries(j.faults.map(f => [f, false]));
+                  show('city-hud', false); $('city-hud').className = 'hidden'; $('repair-hud').classList.remove('hidden'); renderHUD();
+                });
+              }
+              setInterval(() => {
+                const j = job(); if (!beaconGroup) return;
+                beaconGroup.visible = !!j && state.mode === 'city'; if (!beaconGroup.visible) return;
+                beaconGroup.position.set(j.parkPos.x, 0, j.parkPos.z);
+                const d = Math.hypot(vanState.x - j.parkPos.x, vanState.z - j.parkPos.z);
+                $('gps-dist-text').textContent = `${T().gpsDistance} ${Math.round(d)} ${T().gpsMeters}`;
+                if (d < 5 && !isAnyModalOpen()) enterDialogueMode();
+              }, 200);
+
+              function openPhone() {
+                const list = $('phone-jobs-list'); list.innerHTML = '';
+                state.activePhoneJobs.forEach((j, i) => {
+                  const missing = j.reqTools.filter(t => !state.ownedTools.includes(t));
+                  const b = document.createElement('button');
+                  b.className = 'block w-full text-start p-3 mb-2 rounded-xl bg-slate-800 text-xs';
+                  b.textContent = `${j[state.lang].client} • ${j[state.lang].title} • $${j.reward}\n${j[state.lang].phoneMsg}\n` +
+                    (missing.length ? `${T().lockedNeed} ${missing.map(t => T().tools[t].name).join('، ')}` : T().acceptJob);
+                  b.style.whiteSpace = 'pre-line'; b.disabled = !!missing.length;
+                  b.onclick = () => { state.activeJobIndex = i; show('modal-phone', false); saveGame(); renderHUD(); };
+                  list.appendChild(b);
+                });
+                show('modal-phone');
+              }
+              function openShop() {
+                const g = $('shop-grid'); g.innerHTML = '';
+                TOOLS_DEF.forEach(t => {
+                  const own = state.ownedTools.includes(t.id);
+                  const b = document.createElement('button');
+                  b.className = 'p-3 rounded-xl bg-slate-800 text-xs font-bold'; b.disabled = own || state.money < t.price;
+                  b.textContent = `${t.icon} ${T().tools[t.id].name} - ${own ? T().owned : T().buyFor + ' $' + t.price}`;
+                  b.onclick = () => { state.money -= t.price; state.ownedTools.push(t.id); playSfx('buy'); saveGame(); renderHUD(); openShop(); };
+                  g.appendChild(b);
+                });
+                show('modal-shop');
+              }
+              function toMenu() {
+                state.mode = 'menu'; state.paused = false; MODALS.forEach(m => show(m, false));
+                show('screen-hud', false); show('screen-menu');
+                $('btn-continue').classList.toggle('hidden', !state.storySeen);
+              }
+              function startCity() {
+                $('city-hud').className = 'contents';
+                if (!state.activePhoneJobs.length || state.activeJobIndex !== null) { state.activeJobIndex = null; generateFreshPhoneJobs(); }
+                enterCityGameplay(false);
+              }
+
+              window.addEventListener('load', () => {
+                loadSaveData(); state.activeJobIndex = null; init3D(); generateFreshPhoneJobs(); applyLang(); updateGraphicsButtons(); tryLockLandscape();
+                const tips = T().bootTips; $('loading-tip-text').textContent = tips[Math.floor(Math.random() * tips.length)];
+                let p = 0;
+                const timer = setInterval(() => {
+                  $('loading-bar').style.width = (p += 5) + '%';
+                  if (p < 100) return;
+                  clearInterval(timer); $('screen-loading').style.display = 'none';
+                  if (state.playerAge) toMenu(); else { state.mode = 'age'; show('modal-age'); }
+                }, 90);
+
+                $('age-slider').oninput = (e) => $('age-display').textContent = e.target.value;
+                document.querySelectorAll('.age-preset').forEach(b => b.onclick = () => { $('age-slider').value = $('age-display').textContent = b.dataset.age; });
+                tap('btn-age-confirm', () => { state.playerAge = +$('age-slider').value; writePersist(AGE_KEY, String(state.playerAge)); toMenu(); });
+                tap('btn-new-game', () => { resetProgressForNewGame(); generateFreshPhoneJobs(); show('screen-menu', false); startCutscene(); });
+                tap('btn-cutscene-skip', endCutscene);
+                tap('btn-continue', () => { show('screen-menu', false); startCity(); });
+                tap('btn-pause', () => { state.paused = true; show('modal-pause'); });
+                tap('btn-pause-resume', () => { state.paused = false; show('modal-pause', false); });
+                tap('btn-pause-save', () => saveGame(true));
+                tap('btn-pause-exit', () => { saveGame(); toMenu(); });
+                tap('btn-open-phone', () => job() ? showToast($('gps-status-text').textContent) : openPhone());
+                tap('btn-close-phone', () => show('modal-phone', false));
+                tap('btn-open-shop', openShop);
+                tap('btn-close-shop', () => show('modal-shop', false));
+                tap('btn-cam-mode', cycleCameraPerspective);
+                tap('btn-cam-reset', () => { targetTheta = 0.2; targetPhi = 1.32; targetDist = 4.5; });
+                tap('rep-rot-l', () => targetTheta -= 0.3); tap('rep-rot-r', () => targetTheta += 0.3);
+                tap('rep-zoom-in', () => targetDist = Math.max(2.5, targetDist - 0.6)); tap('rep-zoom-out', () => targetDist = Math.min(8, targetDist + 0.6));
+                tap('btn-fix-van', () => { if (state.money < 15) return; state.money -= 15; state.vanDamage = 0; updateVanDamageVisuals(); showToast(T().vanRepaired); renderHUD(); });
+                ['btn-menu-sound', 'btn-pause-sound'].forEach(id => tap(id, () => state.sound = !state.sound));
+                ['btn-menu-lang', 'btn-pause-lang'].forEach(id => tap(id, () => { state.lang = state.lang === 'ar' ? 'en' : 'ar'; applyLang(); }));
+                document.querySelectorAll('.gfx-btn').forEach(b => b.onclick = () => applyGraphicsSettings(b.dataset.gfx));
+                tap('btn-online-mode', () => show('modal-online'));
+                tap('btn-close-online', () => show('modal-online', false));
+                tap('btn-host-room', hostOnlineRoom); tap('btn-join-room', joinOnlineRoom);
+                tap('btn-copy-code', () => navigator.clipboard && navigator.clipboard.writeText(currentRoomCode));
+                tap('btn-start-online', () => { state.isOnline = true; show('modal-online', false); show('screen-menu', false); startCity(); });
+                tap('btn-mic-toggle', toggleMic);
+                tap('btn-chat-toggle', () => $('coop-chat-box').classList.toggle('hidden'));
+                tap('btn-chat-close', () => $('coop-chat-box').classList.add('hidden'));
+                $('chat-form').onsubmit = (e) => { e.preventDefault(); const text = $('chat-input').value.trim(); if (!text) return;
+                  appendChatMessage(myPlayerName, text, 'text-white'); broadcastP2P({ type: 'chat', name: myPlayerName, text }); $('chat-input').value = ''; };
+
+                let down = null;
+                renderer.domElement.addEventListener('pointerdown', (e) => down = [e.clientX, e.clientY]);
+                renderer.domElement.addEventListener('pointerup', (e) => {
+                  if (state.mode !== 'repair' || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
+                  pointer.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); raycaster.setFromCamera(pointer, camera);
+                  const hit = raycaster.intersectObjects(interactables, true)[0];
+                  if (hit && hit.object.userData.partId) usePart(hit.object.userData.partId);
+                });
+                window.addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
               });
+              function updateHover() {}
+              function handle3DClick() {}
             </script>
           </body>
           </html>
